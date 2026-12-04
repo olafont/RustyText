@@ -20,6 +20,7 @@ How to use it: [docs/USER_MANUAL.md](docs/USER_MANUAL.md).
 - A ribbon for every command on the text (Home, Text, Insert, View), with a command search (⇧⌘P)
 - Tabs: New / Open / Close (⌘N ⌘O ⌘W), New Window (⇧⌘N), Save / Save As (⌘S ⇧⌘S),
   unsaved-changes prompts, drag and drop files onto the window
+- Open a folder (`rusty-text ~/project`, or drop it on the window or the Dock icon): the Open panel shows it, and the window works from there (Open, Save and the terminal start in it)
 - Reopens the files that were open when you quit (kept in `~/.rustytext/session`)
 - Files changed by another program reload on their own (it asks first if you have unsaved changes)
 - Line-number gutter, monospaced font, soft wrap

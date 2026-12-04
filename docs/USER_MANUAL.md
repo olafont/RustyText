@@ -126,8 +126,19 @@ then writes your version over the file). A file that another program deletes sta
 Saving writes to a temporary file first and then puts it in place of the old one, so a save
 that fails never leaves you with half a file.
 
+### Opening a folder
+
+Give RustyText a folder instead of a file (`rusty-text ~/project`, `open -a RustyText ~/project`,
+or drop the folder on the window or on the Dock icon) and the window works from that folder:
+
+- The Open panel shows the folder right away, so you can pick a file in it.
+- From then on, the window's Open panel, and the Save panel of a document that has never been
+  saved, start in that folder.
+- The terminal of a document that has never been saved starts there too.
+- The window's title shows the folder's name while the document has never been saved.
+
 The Open panel, and the Save panel of a document that has never been saved, start in your
-[default folder](#10-preferences) if you set one.
+[default folder](#10-preferences) if you set one, and the window has no folder of its own.
 
 ## 4. Editing
 
@@ -230,7 +241,8 @@ View ▸ Terminal (⌃`, with the Control key on every system) opens your shell 
 the editor: your login shell on macOS and Linux, `cmd.exe` on Windows.
 
 - The shell starts in the folder of the document you are in. For a document that has never
-  been saved, it starts in your [default folder](#10-preferences), or your home folder.
+  been saved, it starts in the window's [folder](#opening-a-folder), your
+  [default folder](#10-preferences), or your home folder.
 - Click in the pane to type in it. Scroll up to see earlier output; typing brings you back
   to the bottom. Paste works as in the editor.
 - Drag the pane's top edge to resize it. It opens five lines tall.

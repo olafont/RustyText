@@ -178,6 +178,11 @@ struct EditorWindow {
     soft_wrap: bool,
     /// The user turned on Glow; it only shows while a Markdown tab is active.
     glow: bool,
+    /// The folder this window was opened on (`rusty-text ~/project`, a folder dropped on it):
+    /// the Open and Save panels start there, and so does the terminal for an unsaved document.
+    folder: Option<PathBuf>,
+    /// Show the Open panel in `folder` once the window is on screen.
+    pick_in_folder: bool,
     /// The shell keeps running while the pane is hidden, until the window closes.
     terminal: Option<Terminal>,
     terminal_visible: bool,
@@ -215,6 +220,8 @@ impl EditorWindow {
             dialog: None,
             soft_wrap: false,
             glow: false,
+            folder: None,
+            pick_in_folder: false,
             terminal: None,
             terminal_visible: false,
             closing: false,
@@ -297,7 +304,7 @@ impl EditorWindow {
                 self.pending_select = Some(0..0); // ready to type
             }
             Action::Open => {
-                for path in file_dialog().pick_files().unwrap_or_default() {
+                for path in file_dialog(self.folder.as_deref()).pick_files().unwrap_or_default() {
                     self.open_path(path);
                 }
             }
@@ -361,6 +368,20 @@ impl EditorWindow {
         }
     }
 
+    /// Where a new shell starts: the current file's folder; for an unsaved document, the
+    /// window's folder, the default folder, or home.
+    fn terminal_folder(&self) -> PathBuf {
+        self.docs[self.active]
+            .path
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| self.folder.clone().filter(|folder| folder.is_dir()))
+            .or_else(settings::default_folder)
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from("/"))
+    }
+
     /// Shows the terminal pane (starting a shell the first time, in the current
     /// file's folder) or hides it.
     fn toggle_terminal(&mut self, ctx: &egui::Context) {
@@ -369,15 +390,7 @@ impl EditorWindow {
             return;
         }
         if self.terminal.is_none() {
-            let cwd = self.docs[self.active]
-                .path
-                .as_deref()
-                .and_then(std::path::Path::parent)
-                .map(std::path::Path::to_path_buf)
-                .or_else(settings::default_folder)
-                .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-                .unwrap_or_else(|| PathBuf::from("/"));
-            match Terminal::spawn(&cwd, ctx.clone()) {
+            match Terminal::spawn(&self.terminal_folder(), ctx.clone()) {
                 Ok(terminal) => self.terminal = Some(terminal),
                 Err(e) => {
                     self.dialog = Some(Dialog::Error(e));
@@ -449,6 +462,13 @@ impl EditorWindow {
     }
 
     fn open_path(&mut self, path: PathBuf) {
+        if path.is_dir() {
+            // A folder: work from there, starting with a file picked in it.
+            self.folder = Some(path);
+            self.pick_in_folder = true;
+            self.window_title.clear(); // the title shows the folder
+            return;
+        }
         if let Some(index) = self.docs.iter().position(|doc| doc.is_file(&path)) {
             self.active = index;
         } else {
@@ -565,8 +585,8 @@ impl EditorWindow {
         let doc = &mut self.docs[index];
         let path = match (&doc.path, force_panel) {
             (Some(path), false) => path.clone(),
-            // An unsaved document's panel starts in the default folder.
-            _ => match file_dialog().set_file_name(doc.title()).save_file() {
+            // An unsaved document's panel starts in the window's folder, or the default one.
+            _ => match file_dialog(self.folder.as_deref()).set_file_name(doc.title()).save_file() {
                 Some(path) => path,
                 None => return false,
             },
@@ -686,7 +706,7 @@ impl EditorWindow {
 
     fn update_window_title(&mut self, ctx: &egui::Context) {
         let Some(doc) = self.docs.get(self.active) else { return };
-        let title = format!("{}{} — RustyText", if doc.shows_unsaved_mark() { "• " } else { "" }, doc.title());
+        let title = window_title(doc, self.folder.as_deref());
         if title != self.window_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.window_title = title;
@@ -969,7 +989,7 @@ impl EditorWindow {
             }
         });
         // The folder panel opens once the dialog is drawn, as it blocks until it is answered.
-        if choose_folder && let Some(folder) = file_dialog().pick_folder() {
+        if choose_folder && let Some(folder) = file_dialog(None).pick_folder() {
             failure = apply_settings(ctx, settings::Settings { default_folder: Some(folder), ..settings::get() });
         }
         if modal.should_close() && choice.is_none() {
@@ -1059,9 +1079,19 @@ fn apply_settings(ctx: &egui::Context, new: settings::Settings) -> Option<String
     settings::set(new).err().map(|e| tr_fill("Couldn’t save your preferences: {}", &[&e.to_string()]))
 }
 
-/// An Open or Save panel that starts in the default folder, if one is set.
-fn file_dialog() -> rfd::FileDialog {
-    match settings::default_folder() {
+/// The window's title: the document, and for an unsaved one, the folder the window is on.
+fn window_title(doc: &Document, folder: Option<&std::path::Path>) -> String {
+    let mark = if doc.shows_unsaved_mark() { "• " } else { "" };
+    let folder = folder.filter(|_| doc.path.is_none()).and_then(std::path::Path::file_name);
+    match folder {
+        Some(folder) => format!("{mark}{} — {} — RustyText", doc.title(), folder.to_string_lossy()),
+        None => format!("{mark}{} — RustyText", doc.title()),
+    }
+}
+
+/// An Open or Save panel that starts in `folder`, or else in the default folder, if one is set.
+fn file_dialog(folder: Option<&std::path::Path>) -> rfd::FileDialog {
+    match folder.filter(|folder| folder.is_dir()).map(std::path::Path::to_path_buf).or_else(settings::default_folder) {
         Some(folder) => rfd::FileDialog::new().set_directory(folder),
         None => rfd::FileDialog::new(),
     }
@@ -1146,6 +1176,16 @@ impl EditorWindow {
     fn ui(&mut self, ui: &mut egui::Ui) -> Vec<Action> {
         let ctx = ui.ctx().clone();
         self.handle_dropped_files(&ctx);
+        // The Open panel blocks until answered, and comes back empty if shown before the
+        // window has been drawn and has the focus: wait for both.
+        if self.pick_in_folder && self.dialog.is_none() {
+            if ctx.cumulative_frame_nr() > 0 && ctx.input(|input| input.focused) {
+                self.pick_in_folder = false;
+                self.perform(Action::Open, &ctx);
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        }
         if let Some(range) = self.pending_select.take() {
             self.select(&ctx, range);
         }
@@ -1489,6 +1529,24 @@ mod tests {
         }
         steps.extend([Some(button(to, false)), None, None]);
         steps
+    }
+
+    #[test]
+    fn a_folder_becomes_the_windows_folder() {
+        let folder = std::env::temp_dir().join(format!("rustytext-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let window = EditorWindow::new(0, vec![folder.clone()]);
+        // No tab for the folder itself: an empty document, and the Open panel to come.
+        assert_eq!(window.docs.len(), 1);
+        assert!(window.docs[0].path.is_none());
+        assert!(window.dialog.is_none());
+        assert_eq!(window.folder.as_deref(), Some(folder.as_path()));
+        assert!(window.pick_in_folder);
+        // The terminal of the unsaved document starts there, and the title says where it is.
+        assert_eq!(window.terminal_folder(), folder);
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(window_title(&window.docs[0], window.folder.as_deref()).contains(&name));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
