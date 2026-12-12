@@ -9,8 +9,8 @@ description = "A small text editor"
 [dependencies]
 arboard = "3"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-eframe = "0.37"
-egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
+eframe = "0.38"
+egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 portable-pty = "0.9.0"
 pulldown-cmark = { version = "0.13.5", default-features = false }
 rfd = "0.17.2"
