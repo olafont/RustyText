@@ -2,7 +2,8 @@
 //! content runs under it, so the strip the OS would leave empty holds the app's
 //! name, the menus and the document's name. The OS still draws its traffic
 //! lights over the bar's left end (`TRAFFIC_LIGHTS`), and keeps the window's frame,
-//! corners and shadow.
+//! corners and shadow. The bar is taller than the OS's, so `place_traffic_lights` moves
+//! the lights down to its middle.
 //!
 //! Empty space in the bar moves the window (with the OS's own move loop) and a
 //! double-click there zooms it, as on a native title bar. On Windows and Linux the
@@ -15,7 +16,11 @@ use eframe::egui::{self, Id, PointerButton, Rect, Sense, Ui, UiBuilder, Viewport
 /// Room for the macOS traffic lights at the bar's left end.
 pub const TRAFFIC_LIGHTS: f32 = 76.0;
 
-pub const HEIGHT: f32 = 34.0;
+pub const HEIGHT: f32 = 40.0;
+
+/// Where the traffic lights' top goes, below the window's top: the 14pt buttons are then
+/// centred in the bar. macOS puts them at 9pt.
+const TRAFFIC_LIGHTS_TOP: f64 = 13.0;
 
 /// True when the app draws the title bar (macOS).
 pub const fn integrated() -> bool {
@@ -39,6 +44,57 @@ pub fn show<R>(ui: &mut Ui, bar: Rect, id: Id, contents: impl FnOnce(&mut Ui) ->
     let layout = egui::Layout::left_to_right(egui::Align::Center);
     ui.scope_builder(UiBuilder::new().max_rect(inner).layout(layout), contents).inner
 }
+
+/// Moves the traffic lights of the app's windows down to the middle of the bar. Call it at
+/// every frame: macOS puts them back where it wants them after a resize or full screen.
+/// Neither egui nor winit can place them, so this goes through AppKit.
+#[cfg(target_os = "macos")]
+pub fn place_traffic_lights() {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
+
+    let Some(main_thread) = MainThreadMarker::new() else { return };
+    for window in NSApplication::sharedApplication(main_thread).windows() {
+        // Only the app's own windows, whose content runs under a see-through title bar; not
+        // the Open and Save panels. In full screen the lights are in the menu bar's strip.
+        let mask = window.styleMask();
+        if !window.titlebarAppearsTransparent()
+            || !mask.contains(NSWindowStyleMask::FullSizeContentView)
+            || mask.contains(NSWindowStyleMask::FullScreen)
+        {
+            continue;
+        }
+        let window_height = window.frame().size.height;
+        let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton];
+        for button in buttons.into_iter().filter_map(|kind| window.standardWindowButton(kind)) {
+            let in_window = button.convertRect_toView(button.bounds(), None);
+            let top = window_height - (in_window.origin.y + in_window.size.height);
+            let down = TRAFFIC_LIGHTS_TOP - top;
+            if down.abs() < 0.25 {
+                continue;
+            }
+            // The view the buttons sit in must reach down far enough not to cut them.
+            // SAFETY: the views are AppKit's own and alive while their window is.
+            let Some(titlebar) = (unsafe { button.superview() }) else { continue };
+            if let Some(container) = unsafe { titlebar.superview() } {
+                let needed = TRAFFIC_LIGHTS_TOP + in_window.size.height + 4.0;
+                let mut frame = container.frame();
+                if frame.size.height < needed {
+                    frame.origin.y += frame.size.height - needed;
+                    frame.size.height = needed;
+                    container.setFrame(frame);
+                    titlebar.setFrame(container.bounds());
+                }
+            }
+            let mut origin = button.frame().origin;
+            origin.y += if titlebar.isFlipped() { down } else { -down };
+            button.setFrameOrigin(origin);
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn place_traffic_lights() {}
 
 /// The bar's background: a press-and-drag on empty space moves the window, a double-click zooms.
 fn drag_area(ui: &Ui, rect: Rect, id: Id) {

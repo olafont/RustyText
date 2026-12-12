@@ -17,7 +17,9 @@ rfd = "0.17.2"
 serde_json = "1"
 vt100 = "0.18.1"
 
-# Opening the files macOS hands to the app (src/open_requests.rs).
+# Opening the files macOS hands to the app (src/open_requests.rs), and placing the
+# traffic lights in the window bar (src/title_bar.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry", "NSString", "NSURL"] }

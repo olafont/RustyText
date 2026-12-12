@@ -1406,6 +1406,7 @@ impl eframe::App for EditorApp {
         }
 
         self.serve_agents(&ctx);
+        crate::title_bar::place_traffic_lights();
 
         // Files opened from the Finder while the app runs go to the main window, in front.
         let requested = crate::open_requests::take();
