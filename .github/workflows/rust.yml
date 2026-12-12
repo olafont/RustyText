@@ -1,11 +1,9 @@
-# Tests and builds on every push, for each system the app runs on. The binaries are attached
-# to the run as artifacts. Releases are made by release.yml.
+# Tests and builds for each system the app runs on, when started by hand (`gh workflow run
+# rust.yml`, or Run workflow on GitHub's Actions page); pushes don't start it. The binaries
+# are attached to the run as artifacts. Releases are made by release.yml.
 name: Rust
 
 on:
-  push:
-    branches: [master]
-  pull_request:
   workflow_dispatch:
 
 jobs:

@@ -101,9 +101,13 @@ installer. The first run downloads the Windows SDK and asks you to accept Micros
 
 ## CI and releases
 
-`.github/workflows/rust.yml` tests and builds for every push: macOS for Apple silicon and for
-Intel, Windows and Linux. Each binary is attached to the run as an artifact. (The Intel build
-is made on an Apple silicon machine, so the tests run for Apple silicon only.)
+`.github/workflows/rust.yml` tests and builds for macOS (Apple silicon and Intel), Windows and
+Linux. It runs only when started by hand, not on every push:
+
+    gh workflow run rust.yml
+
+Each binary is attached to the run as an artifact. (The Intel build is made on an Apple silicon
+machine, so the tests run for Apple silicon only.)
 
 `.github/workflows/release.yml` builds the downloads of a release when a version tag is pushed,
 and attaches them to it: `RustyText.app` for Apple silicon and for Intel, each as a disk image
